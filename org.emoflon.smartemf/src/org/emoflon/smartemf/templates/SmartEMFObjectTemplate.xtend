@@ -101,7 +101,16 @@ class SmartEMFObjectTemplate implements CodeTemplate{
 		    public void eSet(EStructuralFeature eFeature, Object newValue){
 		    	«FOR feature : eClass.EAllStructuralFeatures»
 		    	 if («TemplateUtil.getPackageClassName(feature)».Literals.«TemplateUtil.getLiteral(feature)».equals(eFeature)) {
+		    	 	«IF TemplateUtil.isMultiValuedAttribute(feature)»
+		    	 	if(newValue != this.«TemplateUtil.getValidName(feature.name)») {
+		    	 		@SuppressWarnings("unchecked")
+		    	 		java.util.List<«TemplateUtil.getValidGenericArg(TemplateUtil.getSingleValuedTypeName(feature))»> newValues = (newValue == null) ? java.util.Collections.emptyList() : new java.util.ArrayList<>((java.util.Collection<? extends «TemplateUtil.getValidGenericArg(TemplateUtil.getSingleValuedTypeName(feature))»>) newValue);
+		    	 		this.«TemplateUtil.getValidName(feature.name)».clear();
+		    	 		this.«TemplateUtil.getValidName(feature.name)».addAll(newValues);
+		    	 	}
+		    	 	«ELSE»
 		    	 	set«TemplateUtil.getFeatureName(feature)»((«TemplateUtil.getFieldTypeName(feature)») newValue); 
+		    	 	«ENDIF»
 		    	 	return;
 		    	 }
 		    	«ENDFOR»
@@ -114,6 +123,8 @@ class SmartEMFObjectTemplate implements CodeTemplate{
 		    	 if («TemplateUtil.getPackageClassName(feature)».Literals.«TemplateUtil.getLiteral(feature)».equals(eFeature)) {
 		    	 	«IF feature.isMany && feature instanceof EReference»
 		    	 	get«TemplateUtil.getFeatureName(feature)»().clear(); 
+		    	 	«ELSEIF TemplateUtil.isMultiValuedAttribute(feature)»
+		    	 	this.«TemplateUtil.getValidName(feature.name)».clear(); 
 		    	 	«ELSE»
 		    	 	set«TemplateUtil.getFeatureName(feature)»((«TemplateUtil.getFieldTypeName(feature)»)«getDefaultValue(feature)»); 
 		    	 	«ENDIF»
@@ -292,6 +303,9 @@ class SmartEMFObjectTemplate implements CodeTemplate{
 		if(feature.isMany && feature instanceof EReference)
 			return '''new «TemplateUtil.getFieldTypeName(feature)»(this, «TemplateUtil.getPackageClassName(feature)».Literals.«TemplateUtil.getLiteral(feature)»)'''
 			
+		if(TemplateUtil.isMultiValuedAttribute(feature))
+			return '''new SmartAttributeEList<«TemplateUtil.getValidGenericArg(TemplateUtil.getSingleValuedTypeName(feature))»>(this, «TemplateUtil.getPackageClassName(feature)».Literals.«TemplateUtil.getLiteral(feature)»)'''
+			
 		val value = feature.defaultValue
 		if(value === null) {
 			switch(feature.EType.name) {
@@ -327,6 +341,15 @@ class SmartEMFObjectTemplate implements CodeTemplate{
 	}
 	
 	def getSetterMethod(EClass eClass, EStructuralFeature feature, String FQPackagePath, String packageClassName, boolean inverse) {
+		if(TemplateUtil.isMultiValuedAttribute(feature)) {
+			// multi-valued attributes: replace the content of the list (equivalent to EMF's eSet semantics)
+			return '''
+			if(value == this.«TemplateUtil.getValidName(feature.name)»)
+				return;
+			java.util.List<«TemplateUtil.getValidGenericArg(TemplateUtil.getSingleValuedTypeName(feature))»> newValues = (value == null) ? java.util.Collections.emptyList() : new java.util.ArrayList<>(value);
+			this.«TemplateUtil.getValidName(feature.name)».clear();
+			this.«TemplateUtil.getValidName(feature.name)».addAll(newValues);'''
+		}
 		if(feature instanceof EAttribute) {
 			return '''
 	        Object oldValue = this.«TemplateUtil.getValidName(feature.name)»;

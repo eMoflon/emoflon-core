@@ -54,31 +54,53 @@ class TemplateUtil {
 //			return "org.eclipse.emf.common.util.EMap<Object, Object>"
 			return "java.util.HashMap<Object, Object>"
 			
-		if(!feature.isMany || feature instanceof EAttribute) {
-			switch feature.EType.name {
-				case "EString" : return "java.lang.String"
-				case "EInt" : return "int"
-				case "EBoolean" : return "boolean"
-				case "EChar" : return "char"
-				case "EDouble" : return "double"
-				case "EDate" : return "java.util.Date"
-			}
-			return getFQName(feature.EType)
-		}
-			
+		// multi-valued attributes (e.g., EString [0..*]) are represented as an EList of (boxed) data values
+		if(isMultiValuedAttribute(feature))
+			return '''EList<«getValidGenericArg(getSingleValuedTypeName(feature))»>'''
+
+		if(!feature.isMany)
+			return getSingleValuedTypeName(feature)
+
 		return '''«getListTypeName(feature)»<«getValidGenericArg(getFQName(feature.EType))»>'''
 	}
-	
+
+	/**
+	 * Returns true if the given feature is an EAttribute with an upper bound > 1 or unbounded (-1),
+	 * i.e., it has to be generated as a collection of data values.
+	 */
+	static def boolean isMultiValuedAttribute(EStructuralFeature feature) {
+		return feature instanceof EAttribute && feature.isMany
+			&& !"EFeatureMapEntry".equals(feature.EType.name) && !feature.EType.name.contains("MapEntry")
+	}
+
+	/**
+	 * Returns the java type of a single value of the given feature (ignoring its multiplicity).
+	 */
+	static def String getSingleValuedTypeName(EStructuralFeature feature) {
+		switch feature.EType.name {
+			case "EString" : return "java.lang.String"
+			case "EInt" : return "int"
+			case "EBoolean" : return "boolean"
+			case "EChar" : return "char"
+			case "EDouble" : return "double"
+			case "EDate" : return "java.util.Date"
+		}
+		return getFQName(feature.EType)
+	}
+
 	static def getValidGenericArg(String arg) {
 		switch(arg) {
 			case "boolean" : return "Boolean"
 			case "int"     : return "Integer"
 			case "double"  : return "Double"
 			case "float"   : return "Float"
-			case "char"    : return "Char"
-			default : return arg   
+			case "char"    : return "Character"
+			case "long"    : return "Long"
+			case "short"   : return "Short"
+			case "byte"    : return "Byte"
+			default : return arg
 		}
-	}  
+	}
 	
 	static def splitNameAtUppercases(String name) {
 		var splittedName = new LinkedList
@@ -555,7 +577,8 @@ class TemplateUtil {
 	}
 	
 	def static getOrIs(EStructuralFeature feature) {
-		if(feature.EType.equals(EcorePackage.Literals.EBOOLEAN))
+		// like EMF, multi-valued boolean attributes use a "get" prefix as they return a list
+		if(feature.EType.equals(EcorePackage.Literals.EBOOLEAN) && !feature.isMany)
 			return "is"
 		else
 			return "get"

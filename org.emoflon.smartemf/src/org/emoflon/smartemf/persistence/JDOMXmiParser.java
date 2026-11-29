@@ -253,8 +253,14 @@ public class JDOMXmiParser {
 				throw new IOException("Unkown structual feature: "+element.getName());
 			
 			EStructuralFeature feature  = featureOpt.get();
-			if(feature instanceof EAttribute)
-				throw new IOException("Illegal use of EAttribute: "+element.getName());
+			if(feature instanceof EAttribute eAttribute) {
+				// multi-valued attributes are serialized as one child element per value
+				if(!eAttribute.isMany())
+					throw new IOException("Illegal use of EAttribute: "+element.getName());
+				
+				((Collection<Object>) eRoot.eGet(eAttribute)).add(XmiParserUtil.stringToValue(eAttribute, element.getText()));
+				continue;
+			}
 			
 			if(!element2Idx.containsKey(feature)) {
 				element2Idx.put(feature, 0);
@@ -397,7 +403,16 @@ public class JDOMXmiParser {
 				
 				switch(attribute.getAttributeType()) {
 				case CDATA:
-					eRoot.eSet(eAttribute, XmiParserUtil.stringToValue(eAttribute, attribute.getValue()));
+					if(eAttribute.isMany()) {
+						// multi-valued attributes may also be given as a space-separated list of values
+						Collection<Object> values = (Collection<Object>) eRoot.eGet(eAttribute);
+						for(String entry : attribute.getValue().trim().split("\\s+")) {
+							if(!entry.isEmpty())
+								values.add(XmiParserUtil.stringToValue(eAttribute, entry));
+						}
+					} else {
+						eRoot.eSet(eAttribute, XmiParserUtil.stringToValue(eAttribute, attribute.getValue()));
+					}
 					break;
 				case ENTITIES:
 					throw new IOException("Unsupported XML attribute type: "+attribute.getAttributeType()+" for attribute: "+attribute.getName());
