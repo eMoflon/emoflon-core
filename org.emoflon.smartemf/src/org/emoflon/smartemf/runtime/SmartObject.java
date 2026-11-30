@@ -15,6 +15,7 @@ import org.eclipse.emf.common.notify.impl.NotificationChainImpl;
 import org.eclipse.emf.common.util.EList;
 import org.eclipse.emf.common.util.TreeIterator;
 import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.EAttribute;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EOperation;
@@ -27,6 +28,7 @@ import org.eclipse.emf.ecore.resource.Resource.Internal;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.emoflon.smartemf.persistence.SmartEMFResource;
 import org.emoflon.smartemf.runtime.collections.DefaultSmartEList;
+import org.emoflon.smartemf.runtime.collections.SmartAttributeEList;
 import org.emoflon.smartemf.runtime.collections.SmartCollection;
 import org.emoflon.smartemf.runtime.collections.SmartESet;
 import org.emoflon.smartemf.runtime.notification.NotifyStatus;
@@ -152,7 +154,7 @@ public abstract class SmartObject implements MinimalSObjectContainer, InternalEO
 		} else {
 			if (staticPackage.isDynamicEStructuralFeature(staticClass, feature)) {
 				if (feature.isMany()) {
-					EList<Object> emptyList = new SmartESet<Object>(this, (EReference) feature, false);
+					EList<Object> emptyList = createDynamicCollection(feature);
 					feature2Value.put(feature, emptyList);
 					return emptyList;
 				} else {
@@ -163,6 +165,12 @@ public abstract class SmartObject implements MinimalSObjectContainer, InternalEO
 				throw new RuntimeException("Feature <" + feature + "> is not present in objects of EClass <" + staticClass + ">");
 			}
 		}
+	}
+
+	private EList<Object> createDynamicCollection(EStructuralFeature feature) {
+		if (feature instanceof EAttribute attribute)
+			return new SmartAttributeEList<Object>(this, attribute);
+		return new SmartESet<Object>(this, (EReference) feature, false);
 	}
 
 	protected void eDynamicSet(EStructuralFeature feature, Object value) {
@@ -212,8 +220,10 @@ public abstract class SmartObject implements MinimalSObjectContainer, InternalEO
 		if (feature2Value.containsKey(feature)) {
 			if (feature.isMany()) {
 				Collection<?> elements = (Collection<?>) feature2Value.get(feature);
-				Collection<?> copy = new LinkedList<>(elements);
-				copy.forEach(e -> ((SmartObject) e).eInverseRemove(this, ((EReference) feature).getEOpposite()));
+				if (feature instanceof EReference) {
+					Collection<?> copy = new LinkedList<>(elements);
+					copy.forEach(e -> ((SmartObject) e).eInverseRemove(this, ((EReference) feature).getEOpposite()));
+				}
 				elements.clear();
 			} else {
 				oldValue = feature2Value.replace(feature, null);
@@ -230,7 +240,7 @@ public abstract class SmartObject implements MinimalSObjectContainer, InternalEO
 		} else {
 			if (staticPackage.isDynamicEStructuralFeature(staticClass, feature)) {
 				if (feature.isMany()) {
-					EList<Object> emptyList = new SmartESet<Object>(this, (EReference) feature, false);
+					EList<Object> emptyList = createDynamicCollection(feature);
 					feature2Value.put(feature, emptyList);
 				} else {
 					feature2Value.put(feature, null);

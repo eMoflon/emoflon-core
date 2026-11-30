@@ -274,6 +274,24 @@ public class JDOMXmiUnparser {
 			
 			// Attributes
 			for(EAttribute attribute : currentClass.getEAllAttributes()) {
+				if(attribute.isMany()) {
+					// multi-valued attributes are serialized as one child element per value (like EMF's XMI serialization)
+					Object values = currentEObject.eGet(attribute);
+					if(!(values instanceof Collection<?> valueCollection))
+						continue;
+					
+					for(Object v : valueCollection) {
+						String value = XmiParserUtil.valueToString(attribute, v);
+						if(value == null)
+							continue;
+						
+						Element valueElement = new Element(attribute.getName());
+						valueElement.setText(value);
+						current.getChildren().add(valueElement);
+					}
+					continue;
+				}
+				
 				String value = XmiParserUtil.valueToString(attribute, currentEObject.eGet(attribute));
 				if(value == null)
 					continue;
